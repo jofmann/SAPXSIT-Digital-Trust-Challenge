@@ -52,16 +52,18 @@ entity Orders : cuid {
  * Documents entity - attached documents for orders
  */
 entity Documents : cuid {
-  documentID: String(50) @assert.unique @mandatory;
-  filename: String(100);
-  filetype: String(50);
-  uploadedBy: String(20); // 'admin' or 'supplier'
-  createdAt: DateTime;
-  adminFeedback: String(500);
-  
-  // Many-to-one relationships
+  documentID      : String(50) @assert.unique @mandatory;
+  filename        : String(100);
+  filetype        : String(50); 
+
+  // Binary content for uploaded PDF
+  content         : LargeBinary @Core.MediaType : 'application/pdf';
+  createdAt : DateTime @cds.on.insert : $now;
+  uploadedBy : String(100);
   status: Association to DocumentStatus;
-  order: Association to Orders;
+  adminFeedback   : String(500);
+
+  order           : Association to Orders;
 }
 
 /**

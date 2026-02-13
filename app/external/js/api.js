@@ -1,28 +1,30 @@
 // app/external/js/api.js
-const SERVICE_URL = '/service/external';
+const SERVICE_URL = "/service/external";
 
 async function fetchWithAuth(url, options = {}) {
   // Note: Session token is stored in httpOnly cookie (not accessible via document.cookie)
   // The browser automatically sends it when credentials: 'include' is set
-  
-  console.log('[API] fetchWithAuth - URL:', url);
-  
-  const response = await fetch(url, { 
+
+  console.log("[API] fetchWithAuth - URL:", url);
+
+  const response = await fetch(url, {
     ...options,
-    credentials: 'include'  // Important: Include httpOnly cookies automatically
+    credentials: "include", // Important: Include httpOnly cookies automatically
   });
-  
-  console.log('[API] fetchWithAuth - Response status:', response.status);
-  
+
+  console.log("[API] fetchWithAuth - Response status:", response.status);
+
   if (response.status === 401) {
-    throw new Error('Session expired or invalid. Please request a new verification link.');
+    throw new Error(
+      "Session expired or invalid. Please request a new verification link.",
+    );
   }
-  
+
   if (!response.ok) {
     const errorText = await response.text();
     throw new Error(`API Error: ${response.status} - ${errorText}`);
   }
-  
+
   return response;
 }
 
@@ -40,91 +42,61 @@ export async function fetchDocuments() {
 
 export async function confirmDelivery(deliveryDate, notes) {
   const response = await fetchWithAuth(`${SERVICE_URL}/confirmDelivery`, {
-    method: 'POST',
+    method: "POST",
     headers: {
-      'Content-Type': 'application/json'
+      "Content-Type": "application/json",
     },
     body: JSON.stringify({
       deliveryDate,
-      notes: notes || ''
-    })
+      notes: notes || "",
+    }),
   });
-  
+
   return await response.json();
 }
 
-export async function uploadDocument(file) {
-  const formData = new FormData();
-  formData.append('file', file);
-  formData.append('filename', file.name);
-  formData.append('contentType', file.type);
+export async function uploadDocument(orderID, documentID, file) {
+  const payload = {
+    documentID: String(documentID),
+    filename: file.name,
+    filetype: file.type || "application/pdf",
+    // file,
+    order_ID: orderID,
+    uploadedBy: "Supplier",
+  };
+  const response = await fetch(`/service/internal/Documents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok)
+    throw new Error(`createDocument failed: ${response.status}`);
 
-  // Note: For now, we'll use a simple approach
-  // In production, you might want to use multipart/form-data or base64 encoding
-  const response = await fetchWithAuth(`${SERVICE_URL}/uploadDocument`, {
-    method: 'POST',
+  return await response.json();
+}
+
+export async function uploadDocumentContent(docID, file) {
+  if (!docID) throw new Error("missing docID");
+  const url = `/service/internal/Documents('${encodeURIComponent(docID)}')/content/$value`;
+  const response = await fetch(url, {
+    method: "PUT",
     headers: {
-      'Content-Type': 'application/json'
+      "Content-Type": file.type || "application/pdf",
+      "x-file-name": file.name,
     },
-    body: JSON.stringify({
-      filename: file.name,
-      contentType: file.type,
-      data: await fileToBase64(file)
-    })
+    body: file,
   });
-  
-  return await response.json();
-}
-
-function fileToBase64(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => {
-      // Remove data:*/*;base64, prefix
-      const base64 = reader.result.split(',')[1];
-      resolve(base64);
-    };
-    reader.onerror = error => reject(error);
-  });
+  if (!response.ok)
+    throw new Error(`uploadDocumentContent failed: ${response.status}`);
+  return true;
 }
 
 export function hasValidSession() {
   // Since the session is in an httpOnly cookie, we can't check it from JavaScript
   // Just check if we have the token in localStorage (saved during redirect)
-  return !!localStorage.getItem('external_session');
+  return !!localStorage.getItem("external_session");
 }
 
-export async function downloadDocument(documentID) {
-  const response = await fetchWithAuth(`${SERVICE_URL}/downloadDocument`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ documentID })
-  });
-  
-  const result = await response.json();
-  
-  // Convert base64 to blob and trigger download
-  const byteCharacters = atob(result.content);
-  const byteNumbers = new Array(byteCharacters.length);
-  for (let i = 0; i < byteCharacters.length; i++) {
-    byteNumbers[i] = byteCharacters.charCodeAt(i);
-  }
-  const byteArray = new Uint8Array(byteNumbers);
-  const blob = new Blob([byteArray], { type: result.contentType });
-  
-  // Create download link
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = result.filename;
-  document.body.appendChild(a);
-  a.click();
-  window.URL.revokeObjectURL(url);
-  document.body.removeChild(a);
-}
 
 export function getDocumentDownloadUrl(docID) {
   // This function is no longer needed but kept for compatibility

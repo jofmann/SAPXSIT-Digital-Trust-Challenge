@@ -405,7 +405,7 @@ function wireDocumentUpload() {
       showMessage('Uploading document...', 'info');
       
       const docId = 'DOC-' + Date.now();
-      const created = await createDocumentForOrder(orderId, docId, file.type);
+      const created = await createDocumentForOrder(orderId, docId, file);
       const targetID = created.ID || docId;
       
       await uploadDocumentContent(targetID, file);
